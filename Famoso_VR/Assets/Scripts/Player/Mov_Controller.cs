@@ -1,75 +1,94 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 [RequireComponent(typeof(CharacterController))]
 public class Mov_Controller : MonoBehaviour
 {
+    [Header("Movimiento continuo VR")]
     [SerializeField] float moveSpeed = 5f;
-    [SerializeField] float gravity = -9.81f;
+    [SerializeField] float gravity = -9.81f; 
+    [SerializeField] float sprintSpeed = 5.0f;
 
-    [HideInInspector] public float mouseSensitivity = 300f;
+
+    [Header("Referencias VR")]
     [SerializeField] Transform cameraTransform;
+    [SerializeField] InputActionProperty moveAction;   // Thumbstick izquierdo (Vector2)
+    //[SerializeField] InputActionProperty sprintAction; // Botón/trigger opcional para ir más rápido
 
-    float xRotation = 0f;
+
+    [Header("Respawn")]
+    [SerializeField] bool useFallLimit = false;
+    [SerializeField] float fallLimit = -10f;
+
+
     Vector3 velocity;
     CharacterController controller;
-
     Vector3 startPosition;
-    //public float fallLimit = -10f;
+
+    void OnEnable()
+    {
+        moveAction.action?.Enable();
+        //sprintAction.action?.Enable();
+    }
+
+    void OnDisable()
+    {
+        moveAction.action?.Disable();
+        //sprintAction.action?.Disable();
+    }
 
     void Start()
     {
         startPosition = transform.position;
         controller = GetComponent<CharacterController>();
-        mouseSensitivity = PlayerPrefs.GetFloat("Sensitivity", 300f);
+
+        if (cameraTransform == null && Camera.main != null)
+            cameraTransform = Camera.main.transform;
     }
 
     void Update()
     {
-        if (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift))
+        if (useFallLimit && transform.position.y < fallLimit)
         {
-            moveSpeed = 12f;
+            Respawn();
+            return;
         }
-        else
-        {
-            moveSpeed = 8f;
-        }
-
-        //if (transform.position.y < fallLimit)
-        //{
-        //    Respawn();
-        //}
 
         Move();
-        Look();
     }
 
     void Move()
     {
-        float x = Input.GetAxis("Horizontal");
-        float z = Input.GetAxis("Vertical");
+        Vector2 input = moveAction.action != null
+            ? moveAction.action.ReadValue<Vector2>()
+            : Vector2.zero;
 
-        Vector3 move = transform.right * x + transform.forward * z;
-        controller.Move(move * moveSpeed * Time.deltaTime);
+        //bool isSprinting = sprintAction.action != null && sprintAction.action.IsPressed();
+        //float currentSpeed = isSprinting ? sprintSpeed : moveSpeed;
 
-        if (controller.isGrounded && velocity.y < 0)
+        // Tomamos la dirección hacia adelante y a la derecha según hacia dónde mira la cabeza,
+        // pero aplanada en el eje Y para no volar ni hundirnos al mirar arriba/abajo.
+        Vector3 forward = cameraTransform != null ? cameraTransform.forward : transform.forward;
+        Vector3 right = cameraTransform != null ? cameraTransform.right : transform.right;
+
+        forward.y = 0f;
+        right.y = 0f;
+        forward.Normalize();
+        right.Normalize();
+
+        Vector3 moveDirection = (right * input.x + forward * input.y);
+        if (moveDirection.sqrMagnitude > 1f)
+            moveDirection.Normalize();
+
+        controller.Move(moveDirection * moveSpeed * Time.deltaTime);
+
+        if (controller.isGrounded && velocity.y < 0f)
             velocity.y = -2f;
 
         velocity.y += gravity * Time.deltaTime;
         controller.Move(velocity * Time.deltaTime);
-    }
-
-    void Look()
-    {
-        float mouseX = Input.GetAxis("Mouse X") * mouseSensitivity * Time.deltaTime;
-        float mouseY = Input.GetAxis("Mouse Y") * mouseSensitivity * Time.deltaTime;
-
-        xRotation -= mouseY;
-        xRotation = Mathf.Clamp(xRotation, -90f, 90f);
-
-        cameraTransform.localRotation = Quaternion.Euler(xRotation, 0f, 0f);
-        transform.Rotate(Vector3.up * mouseX);
     }
 
     void Respawn()
@@ -77,9 +96,11 @@ public class Mov_Controller : MonoBehaviour
         if (controller != null)
             controller.enabled = false;
 
-        transform.position = startPosition;
+        transform.position = startPosition; 
+        velocity = Vector3.zero;
 
         if (controller != null)
             controller.enabled = true;
     }
 }
+    

@@ -69,7 +69,7 @@ MonoBehaviour:
   - {fileID: 173242163330231483}
   - {fileID: -8808421756311153525}
   - {fileID: -6181597306352334365}
-  m_renderMode: 1
+  m_renderMode: 0
   m_depthSubmissionMode: 0
   m_optimizeBufferDiscards: 0
   m_symmetricProjection: 0
